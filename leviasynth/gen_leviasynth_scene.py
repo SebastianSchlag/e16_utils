@@ -50,9 +50,13 @@ SCENE_ICON: list[int] = [
 # independently. Encoder actions use channel 0, meaning "inherit the page".
 PAGE_CHANNEL = 1
 
-# CC turn_actions: mode 14 is what current firmware writes for a CC encoder
-# (see the stock Leviasynth scene). The older hand-built TR1000 uses mode 3;
-# flip this if encoder tracking feels wrong against the synth's feedback.
+# CC turn_actions: `mode` is the encoder-behaviour setting from E16 manual
+# section 2.9 -- resolution and step size (Div8/Div4/Div2, Acc0-Acc3 for
+# acceleration, LSp2/LSp4/LSp6 for large steps, or "Scene" to inherit the
+# scene's acceleration). It has nothing to do with value tracking or takeover.
+# 14 is what current firmware wrote for a CC encoder in the stock Leviasynth
+# scene; the older hand-built TR1000 uses 3. Change it if the detent feel is
+# wrong, not to fix sync behaviour.
 CC_TURN_MODE = 14
 
 
@@ -579,23 +583,28 @@ def main() -> None:
     check_tables()
     output = resolve_scene_dir() / SCENE_FILENAME
 
+    # No scene-level transmit block.
+    #
+    # The factory scene carries one -- transmitMode, pcOnEntry, bankOnEntry,
+    # transmitOnSceneEntry / PageSwitch / PresetLoad, smartTransmit,
+    # outputOnEntry, holdMode, acceleration -- and copying it verbatim made
+    # this scene fire every encoder's stored value at the synth on scene
+    # entry. Every stored value is 0, so selecting the scene wiped the live
+    # patch to zero across all 106 parameters.
+    #
+    # Setting transmitOnSceneEntry to 0 did not prevent it, and `smartTransmit`
+    # is not in the E16 manual at all, so rather than guess at the semantics:
+    # none of the scenes that behave correctly on this device (Boum, Peak,
+    # TR1000, MMNRPMFULL) carry any of these fields, so neither does this one.
+    # The firmware applies its own defaults for anything absent.
+    #
+    # The matching device-level setting is Settings > Workflow > Auto Transmit
+    # (Scene Entry / Page Switch / Preset Load); that one is global and lives
+    # on the device, not in this file.
     scene = {
         "title": SCENE_TITLE,
         "icon": SCENE_ICON,
         "selectedPreset": 0,
-        "color": 80,
-        "transmitMode": 0,
-        "pcOnEntry": 0,
-        "bankOnEntry": 65535,
-        "recentPage": 0,
-        "recentPreset": 0,
-        "transmitOnSceneEntry": 0,
-        "transmitOnPageSwitch": 0,
-        "transmitOnPresetLoad": 0,
-        "smartTransmit": 15,
-        "outputOnEntry": 0,
-        "holdMode": 0,
-        "acceleration": 3,
         "code": {"code": "", "fullScript": "", "scriptName": ""},
         "pages": build_pages(),
     }
