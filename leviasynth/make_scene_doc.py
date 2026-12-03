@@ -300,8 +300,11 @@ the Leviasynth Desktop Owner's Manual 1.2.1, MIDI CC Charts pp. 169&ndash;172
 <b>Before it responds:</b> on the synth, go to MIDI Parameters page 3 and set
 <b>Parameter RX = CC</b>. Set <b>Parameter TX = CC</b> as well if you want the
 Leviasynth's own knobs to push the E16's encoders back into sync. The scene
-sends on <b>MIDI channel {scene.PAGE_CHANNEL}</b> &mdash; match that to the RX
-Global channel. Page&nbsp;1 is the exception: everything there except
+sends on <b>MIDI channel {scene.PAGE_CHANNEL}</b>, which must match a channel
+the synth receives parameter data on. In Multi mode that is the RX Global
+channel, which edits both parts at once, or either part's own channel, which
+edits just that part &mdash; this default is the channel the hardware was
+confirmed to respond on. Regenerate with <code>--channel</code> to change it. Page&nbsp;1 is the exception: everything there except
 Polyphony, Density and Unison Detune is a System MIDI control and works
 regardless.
 </div>
