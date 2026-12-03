@@ -504,6 +504,45 @@ def make_encoder(key: str, slot_idx: int) -> dict:
     }
 
 
+# The scene carries its Lua script inline: `code.fullScript` is the source,
+# `code.code` is what the device actually runs, and `code.scriptName` is what
+# the OXI App matches against its library. Regenerating a scene therefore
+# wipes any script attached in the App, which is why embedding it here is the
+# only way to keep the two in step.
+#
+# The upload pads the script to 8192 bytes, so that is the ceiling.
+SCRIPT_MAX_BYTES = 8192
+
+
+def minify_lua(src: str) -> str:
+    """Strip comment-only lines and blank lines, and trim indentation.
+
+    Deliberately conservative: it only drops lines whose first non-space
+    characters are `--`, so it can never mangle a `--` inside a string
+    literal. That is enough to get a commented script under the size cap
+    without needing to parse Lua.
+    """
+    out = []
+    for line in src.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("--"):
+            continue
+        out.append(stripped)
+    return "\n".join(out)
+
+
+def load_script(path: Path | None) -> dict[str, str]:
+    if path is None:
+        return {"code": "", "fullScript": "", "scriptName": ""}
+    src = path.read_text()
+    mini = minify_lua(src)
+    if len(mini.encode()) > SCRIPT_MAX_BYTES:
+        raise SystemExit(
+            f"{path.name}: {len(mini.encode())} bytes after minifying, over "
+            f"the {SCRIPT_MAX_BYTES}-byte upload limit.")
+    return {"code": mini, "fullScript": src, "scriptName": path.stem}
+
+
 TOTAL_PAGES = 12  # E16 firmware expects a fixed 12-page array.
 
 
@@ -582,7 +621,7 @@ def check_tables() -> None:
                     f"{color} ({PALETTE[color][1]}).")
 
 
-def resolve_scene_dir(argv: list[str] | None = None) -> Path:
+def resolve_scene_dir(argv: list[str] | None = None) -> tuple[Path, Path | None]:
     global CC_TURN_MODE, PAGE_CHANNEL
     p = argparse.ArgumentParser(
         description=__doc__,
@@ -596,6 +635,10 @@ def resolve_scene_dir(argv: list[str] | None = None) -> Path:
                         f"{PAGE_CHANNEL}). In Multi mode the Global channel "
                         f"edits both parts at once; a part's own channel "
                         f"edits just that part.")
+    p.add_argument("--script", type=Path,
+                   help="Lua file to embed in the scene. Without this the "
+                        "scene carries no script, and regenerating wipes any "
+                        "script attached in the OXI App.")
     p.add_argument("--mode", type=int, default=CC_TURN_MODE,
                    help=f"turn_action `mode` for every CC encoder "
                         f"(default {CC_TURN_MODE}). Try 7 or 3 if turning an "
@@ -614,12 +657,16 @@ def resolve_scene_dir(argv: list[str] | None = None) -> Path:
             f"  export {SCENE_DIR_ENV}=/path/to/E16/Scenes && python3 {prog}")
     if not args.scene_dir.is_dir():
         raise SystemExit(f"Not a directory: {args.scene_dir}")
-    return args.scene_dir
+    if args.script is not None and not args.script.is_file():
+        raise SystemExit(f"No such script: {args.script}")
+    return args.scene_dir, args.script
 
 
 def main() -> None:
     check_tables()
-    output = resolve_scene_dir() / SCENE_FILENAME
+    scene_dir, script_path = resolve_scene_dir()
+    output = scene_dir / SCENE_FILENAME
+    code = load_script(script_path)
 
     # No scene-level transmit block.
     #
@@ -643,7 +690,7 @@ def main() -> None:
         "title": SCENE_TITLE,
         "icon": SCENE_ICON,
         "selectedPreset": 0,
-        "code": {"code": "", "fullScript": "", "scriptName": ""},
+        "code": code,
         "pages": build_pages(),
     }
     payload = json.dumps(scene, separators=(",", ":"))
@@ -677,6 +724,12 @@ def main() -> None:
           "channel the synth\n  receives parameter data on: the RX Global "
           "channel, or in Multi mode either\n  part's own channel.")
     print(f"CC turn_action mode = {CC_TURN_MODE}.")
+    if code["scriptName"]:
+        print(f"Embedded script {code['scriptName']!r}: "
+              f"{len(code['fullScript'])} bytes source, "
+              f"{len(code['code'])} minified.")
+    else:
+        print("No script embedded (pass --script to add one).")
 
 
 if __name__ == "__main__":
