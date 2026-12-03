@@ -26,11 +26,19 @@ from __future__ import annotations
 
 import argparse
 import time
+from pathlib import Path
 
 import mido
 
-PROBE_CC = 24       # O1Lv, top-left encoder of the OSC1-4 page
-PROBE_CHANNEL = 1   # matches PAGE_CHANNEL in gen_leviasynth_scene.py
+try:
+    from gen_leviasynth_scene import PAGE_CHANNEL
+except ImportError:                                   # run from anywhere
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from gen_leviasynth_scene import PAGE_CHANNEL
+
+PROBE_CC = 24                   # O1Lv, top-left encoder of the OSC1-4 page
+PROBE_CHANNEL = PAGE_CHANNEL    # read from the generator, never restated
 
 
 def list_ports() -> None:
