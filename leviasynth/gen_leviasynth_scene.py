@@ -44,19 +44,39 @@ SCENE_ICON: list[int] = [
     0, 0, 56, 28, 68, 34, 162, 65, 146, 73, 130, 69, 68, 34, 56, 28,
 ]
 
-# Single mode sends and receives everything on the TX/RX Global channel, so
-# one channel covers the whole scene. In Multi mode the Upper/Lower parts also
-# respond here; give duplicated pages their own channel to address parts
-# independently. Encoder actions use channel 0, meaning "inherit the page".
-PAGE_CHANNEL = 1
+# The channel every page sends on. Encoder actions store channel 0, meaning
+# "inherit the page", so this one value covers the whole scene.
+#
+# 4 is the synth's Global channel in Single mode, which is how it is set up
+# now. Single mode sends and receives everything on the TX/RX Global channel,
+# so this one value covers the whole scene.
+#
+# This has to match, and not only so the synth responds: the E16 adopts an
+# inbound CC value into the encoder's stored value only when the channel
+# matches, measured on the hardware. Seed CC 56 on the wrong channel and the
+# LED ring still moves, but the next turn counts up from zero regardless.
+#
+# If you go back to Multi mode, the Upper and Lower parts respond on the
+# Global channel as well as their own (Leviasynth manual p. 150): Global
+# edits both parts at once, a part's own channel edits just that part.
+# Override with --channel, or give duplicated pages different channels.
+PAGE_CHANNEL = 4
 
-# CC turn_actions: `mode` is the encoder-behaviour setting from E16 manual
-# section 2.9 -- resolution and step size (Div8/Div4/Div2, Acc0-Acc3 for
-# acceleration, LSp2/LSp4/LSp6 for large steps, or "Scene" to inherit the
-# scene's acceleration). It has nothing to do with value tracking or takeover.
+# CC turn_actions: `mode` is only partly documented. E16 manual section 2.9
+# describes it as encoder behaviour -- resolution and step size (Div8/Div4/
+# Div2, Acc0-Acc3, LSp2/LSp4/LSp6, or "Scene") -- which is 11 options, yet
+# real scenes use values outside that range, so the field carries more than
+# the manual says.
+#
+# It is also the knob that fixed this exact class of bug once before. The
+# MicroMonsta scene's notes record mode=7 as "the bridge-feedback fix", the
+# shape "that survives the bridge's CC 6/38 frame without snapping to 0" --
+# snapping to 0 being precisely the symptom here when an encoder is turned
+# against a patch the E16 has never been told about.
+#
 # 14 is what current firmware wrote for a CC encoder in the stock Leviasynth
-# scene; the older hand-built TR1000 uses 3. Change it if the detent feel is
-# wrong, not to fix sync behaviour.
+# scene; the hand-built TR1000 uses 3; the MicroMonsta scene uses 7 for 7-bit
+# destinations. Override with --mode to try others against the hardware.
 CC_TURN_MODE = 14
 
 
@@ -563,6 +583,7 @@ def check_tables() -> None:
 
 
 def resolve_scene_dir(argv: list[str] | None = None) -> Path:
+    global CC_TURN_MODE, PAGE_CHANNEL
     p = argparse.ArgumentParser(
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -570,10 +591,27 @@ def resolve_scene_dir(argv: list[str] | None = None) -> Path:
                    default=os.environ.get(SCENE_DIR_ENV),
                    help=f"E16 Scenes directory to write {SCENE_FILENAME} "
                         f"into. Defaults to ${SCENE_DIR_ENV}.")
+    p.add_argument("--channel", type=int, default=PAGE_CHANNEL,
+                   help=f"MIDI channel every page sends on, 1-16 (default "
+                        f"{PAGE_CHANNEL}). In Multi mode the Global channel "
+                        f"edits both parts at once; a part's own channel "
+                        f"edits just that part.")
+    p.add_argument("--mode", type=int, default=CC_TURN_MODE,
+                   help=f"turn_action `mode` for every CC encoder "
+                        f"(default {CC_TURN_MODE}). Try 7 or 3 if turning an "
+                        f"encoder snaps the synth's value to zero.")
     args = p.parse_args(argv)
+    if not 1 <= args.channel <= 16:
+        raise SystemExit("--channel must be 1-16.")
+    CC_TURN_MODE = args.mode
+    PAGE_CHANNEL = args.channel
 
     if args.scene_dir is None:
-        raise SystemExit(f"Pass a scene directory, or set ${SCENE_DIR_ENV}.")
+        prog = Path(__file__).name
+        raise SystemExit(
+            f"Pass a scene directory, or set ${SCENE_DIR_ENV}. For example:\n"
+            f"  python3 {prog} /path/to/E16/Scenes\n"
+            f"  export {SCENE_DIR_ENV}=/path/to/E16/Scenes && python3 {prog}")
     if not args.scene_dir.is_dir():
         raise SystemExit(f"Not a directory: {args.scene_dir}")
     return args.scene_dir
@@ -635,8 +673,10 @@ def main() -> None:
           "Trailing u/b/e = unipolar / bipolar / enum native range.")
     print("\nOn the synth: MIDI Parameters page 3 > Parameter RX = CC "
           "(and TX = CC for knob feedback).")
-    print(f"Scene sends on MIDI channel {PAGE_CHANNEL} "
-          "— match the RX Global channel.")
+    print(f"Scene sends on MIDI channel {PAGE_CHANNEL} — this must match a "
+          "channel the synth\n  receives parameter data on: the RX Global "
+          "channel, or in Multi mode either\n  part's own channel.")
+    print(f"CC turn_action mode = {CC_TURN_MODE}.")
 
 
 if __name__ == "__main__":
