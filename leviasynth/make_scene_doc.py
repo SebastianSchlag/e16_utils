@@ -213,6 +213,8 @@ p { margin: 0 0 2.5mm; }
 .box { background: #f4f6f8; border-left: 2.5pt solid #5b616b;
        padding: 3mm 4mm; margin: 3mm 0 0; font-size: 9.5pt; }
 .box b { font-weight: 600; }
+.box.warn { border-left-color: #c0392b; background: #fdf3f2;
+            margin-top: 2.5mm; }
 .flow { display: flex; align-items: center; flex-wrap: nowrap; gap: 1.1mm;
         margin: 2mm 0 3mm; font-size: 7.6pt; }
 .flow .blk { background: #eceff3; border: .5pt solid #c8ccd2;
@@ -304,6 +306,29 @@ Polyphony, Density and Unison Detune is a System MIDI control and works
 regardless.
 </div>
 
+<div class="box">
+<b>Wire it both ways.</b> E16 MIDI Out &rarr; Leviasynth MIDI In drives the
+synth. Adding <b>Leviasynth MIDI Out &rarr; E16 MIDI In</b> makes the
+encoder rings track the synth: with Parameter TX = CC, touching a knob on the
+Leviasynth updates the matching ring. This is per-parameter and only as you
+touch things &mdash; loading a patch transmits nothing but All Notes Off, so
+rings for untouched parameters stay stale. If you run both cables, check
+Settings &gt; MIDI &gt; <b>TRS Thru</b> (and USB Thru) is off for the port the
+synth arrives on, or the E16 passes the synth's own messages straight back to
+it.
+</div>
+
+<div class="box warn">
+<b>Check auto-transmit before you load this scene.</b> On the E16, go to
+Settings &gt; Workflow &gt; <b>Auto Transmit</b> and make sure <b>Scene
+Entry</b> is off. If it is on, selecting the scene fires every encoder's
+stored value at the synth at once &mdash; and a freshly generated scene stores
+zero everywhere, so it will flatten the live patch across all
+{len(scene.PARAMS)} parameters. This scene file deliberately carries no
+transmit settings of its own, but that device-level option overrides nothing
+and applies regardless.
+</div>
+
 <h2>Why the layout is shaped this way</h2>
 <p class="lead">Pages follow the instrument's own signal flow:</p>
 <div class="flow">{flow}</div>
@@ -372,14 +397,19 @@ numbers.</li>
 front of it:</p>
 <ul class="plain">
 <li><code>CC_TURN_MODE = {scene.CC_TURN_MODE}</code> is what current firmware
-writes for a CC encoder, taken from the stock Leviasynth scene. The older
-hand-built TR1000 scene uses <code>mode 3</code>. It is a named constant at
-the top of the generator &mdash; flip it if encoder tracking fights the
-synth's feedback.</li>
-<li><b>No bipolar display.</b> Every turn action uses
-<code>display: 10</code>, because there is no verified value for a
-centre-detent display. The parameters marked &plusmn; in the grids above are
-the ones that want it.</li>
+writes for a CC encoder, taken from the stock Leviasynth scene; the older
+hand-built TR1000 uses <code>3</code>. Per E16 manual section 2.9 this field
+is the encoder's <em>resolution and acceleration</em> (Div8&hellip;Acc3,
+LSp2&hellip;LSp6, or Scene), so it affects detent feel only. The numeric
+encoding of those options is not published, so which one 14 is remains
+unconfirmed.</li>
+<li><b>Bipolar display is available but unmapped.</b> Every turn action uses
+<code>display: 10</code>. The E16 does offer a centre-detent scale &mdash;
+section 2.9 lists &ldquo;B63 bipolar +/-&rdquo; among the Display options
+&mdash; but the manual never gives the numeric values, so it is not set here.
+Set it per encoder on the device, or set one and re-read the saved scene to
+learn the number. The parameters marked &plusmn; above are the ones that want
+it.</li>
 <li><b>Enum encoders will feel steppy</b>, and their range was deliberately
 left at the full 0&ndash;127. How the synth quantises 128 CC values onto nine
 polyphony modes or eleven LFO waveforms is undocumented, so narrowing the
