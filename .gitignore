@@ -8,3 +8,7 @@ __pycache__/
 # Editor swap files
 *.sw[op]
 .*.sw[op]
+
+# Derived CRLF copy for the OXI App Scripts folder; the generator embeds
+# the .lua directly via --script, so this is only for the App library route.
+*.e16script
